@@ -1,4 +1,4 @@
-use image::{DynamicImage, GrayImage};
+use image::{imageops::{resize, FilterType}, DynamicImage, GrayImage};
 
 #[derive(serde::Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -22,16 +22,43 @@ fn classify(payload: String) -> ScanResult {
     ScanResult { payload, kind, risk_flags }
 }
 
-pub fn decode(img: &DynamicImage) -> Vec<ScanResult> {
-    let gray: GrayImage = img.to_luma8();
+fn read(gray: &GrayImage, found: &mut Vec<String>) {
     let mut prepared = rqrr::PreparedImage::prepare_from_greyscale(
         gray.width() as usize, gray.height() as usize,
         |x, y| gray.get_pixel(x as u32, y as u32).0[0],
     );
-    prepared.detect_grids().iter()
-        .filter_map(|g| g.decode().ok())
-        .map(|(_, text)| classify(text))
-        .collect()
+    for grid in prepared.detect_grids() {
+        if let Ok((_, text)) = grid.decode() {
+            if !found.contains(&text) { found.push(text); }
+        }
+    }
+}
+
+/// Add a plain margin: tightly drawn boxes often cut off the blank border a QR code needs.
+fn pad(img: &GrayImage, shade: u8) -> GrayImage {
+    let m = (img.width().min(img.height()) / 8).max(16);
+    let mut out = GrayImage::from_pixel(img.width() + 2 * m, img.height() + 2 * m, image::Luma([shade]));
+    image::imageops::replace(&mut out, img, m.into(), m.into());
+    out
+}
+
+pub fn decode(img: &DynamicImage) -> Vec<ScanResult> {
+    let gray = img.to_luma8();
+    let mut inverted = gray.clone();
+    image::imageops::invert(&mut inverted);
+    let mut found = Vec::new();
+    for base in [&gray, &inverted] {
+        read(base, &mut found);
+        read(&pad(base, 255), &mut found);
+        // Small codes decode better enlarged. Huge screenshots are not enlarged, to save memory.
+        if u64::from(base.width()) * u64::from(base.height()) <= 4_500_000 {
+            let (w, h) = (base.width() * 2, base.height() * 2);
+            for filter in [FilterType::Nearest, FilterType::CatmullRom] {
+                read(&pad(&resize(base, w, h, filter), 255), &mut found);
+            }
+        }
+    }
+    found.into_iter().map(classify).collect()
 }
 
 #[cfg(test)]
