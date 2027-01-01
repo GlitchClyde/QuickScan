@@ -36,7 +36,7 @@ export default function App() {
 
   const btn = "rounded border-2 border-current px-3 py-2 font-medium";
   return (
-    <main className="mx-auto max-w-lg space-y-4 p-4">
+    <main className="mx-auto max-w-2xl space-y-4 p-4">
       <div className="flex gap-2">
         <button className={btn} onClick={() => run("start_region_snip")}>Scan region</button>
         <button className={btn} onClick={() => run("capture_and_decode_fullscreen")}>Scan screen</button>
