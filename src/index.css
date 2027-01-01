@@ -1,3 +1,9 @@
 @import "tailwindcss";
 :root{color-scheme:light dark}
 :focus-visible{outline:3px solid #f5a300;outline-offset:2px}
+
+/* Snip overlay: the desktop must stay visible behind the tint */
+:root:has([role="application"]), :root:has([role="application"]) body {
+  color-scheme: normal;
+  background: transparent;
+}
